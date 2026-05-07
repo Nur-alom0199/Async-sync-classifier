@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Async vs Sync Activity Classifier</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            color: white;
+            margin-bottom: 40px;
+        }
+
+        header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+
+        header p {
+            font-size: 1.1em;
+            opacity: 0.95;
+        }
+
+        .content {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            margin-bottom: 40px;
+        }
+
+        .card {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+        }
+
+        .card h2 {
+            color: #667eea;
+            margin-bottom: 20px;
+            font-size: 1.5em;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .card h2::before {
+            content: '';
+            display: inline-block;
+            width: 4px;
+            height: 24px;
+            background: #667eea;
+            border-radius: 2px;
+        }
+
+        textarea {
+            width: 100%;
+            padding: 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 1em;
+            font-family: inherit;
+            resize: vertical;
+            min-height: 120px;
+            transition: border-color 0.3s;
+        }
+
+        textarea:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        button {
+            flex: 1;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 8px;
+            font-size: 1em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .btn-classify {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-classify:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-clear {
+            background: #f0f0f0;
+            color: #333;
+        }
+
+        .btn-clear:hover {
+            background: #e0e0e0;
+        }
+
+        .result-container {
+            display: none;
+        }
+
+        .result-container.show {
+            display: block;
+            animation: slideIn 0.3s ease;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .verdict-box {
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            border-left: 5px solid;
+        }
+
+        .verdict-box.async {
+            background: #f0f4ff;
+            border-color: #667eea;
+        }
+
+        .verdict-box.sync {
+            background: #fff4f0;
+            border-color: #ff6b6b;
+        }
+
+        .verdict-label {
+            font-size: 0.9em;
+            color: #666;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 5px;
+        }
+
+        .verdict-text {
+            font-size: 2em;
+            font-weight: bold;
+            text-transform: uppercase;
+            margin-bottom: 10px;
+        }
+
+        .verdict-box.async .verdict-text {
+            color: #667eea;
+        }
+
+        .verdict-box.sync .verdict-text {
+            color: #ff6b6b;
+        }
+
+        .confidence {
+            font-size: 1.1em;
+            color: #555;
+        }
+
+        .confidence-bar {
+            width: 100%;
+            height: 8px;
+            background: #e0e0e0;
+            border-radius: 4px;
+            margin-top: 10px;
+            overflow: hidden;
+        }
+
+        .confidence-fill {
+            height: 100%;
+            transition: width 0.5s ease;
+        }
+
+        .async .confidence-fill {
+            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+        }
+
+        .sync .confidence-fill {
+            background: linear-gradient(90deg, #ff6b6b 0%, #ff8c8c 100%);
+        }
+
+        .section {
+            margin-bottom: 20px;
+        }
+
+        .section-title {
+            color: #333;
+            font-weight: 600;
+            margin-bottom: 10px;
+            font-size: 1.1em;
+        }
+
+        .keywords-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .keyword-tag {
+            background: #f0f0f0;
+            color: #333;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 0.9em;
+            border: 1px solid #ddd;
+        }
+
+        .keyword-tag.async-strong {
+            background: #e8eeff;
+            border-color: #667eea;
+            color: #667eea;
+            font-weight: 600;
+        }
+
+        .keyword-tag.async-medium {
+            background: #f0f4ff;
+            border-color: #a8b8ff;
+            color: #667eea;
+        }
+
+        .keyword-tag.sync-strong {
+            background: #ffe8e8;
+            border-color: #ff6b6b;
+            color: #ff6b6b;
+            font-weight: 600;
+        }
+
+        .keyword-tag.sync-medium {
+            background: #fff0f0;
+            border-color: #ffb8b8;
+            color: #ff6b6b;
+        }
+
+        .keyword-tag.time {
+            background: #fff8f0;
+            border-color: #ffa500;
+            color: #ff8c00;
+        }
+
+        .reasoning {
+            background: #f9f9f9;
+            padding: 15px;
+            border-radius: 8px;
+            border-left: 4px solid #667eea;
+            line-height: 1.6;
+            color: #555;
+        }
+
+        .scores {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .score-card {
+            background: #f9f9f9;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        .score-card-title {
+            font-size: 0.9em;
+            color: #666;
+            margin-bottom: 8px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .score-value {
+            font-size: 2em;
+            font-weight: bold;
+        }
+
+        .score-card.async .score-value {
+            color: #667eea;
+        }
+
+        .score-card.sync .score-value {
+            color: #ff6b6b;
+        }
+
+        .error-message {
+            background: #ffe8e8;
+            border: 1px solid #ff6b6b;
+            color: #ff6b6b;
+            padding: 15px;
+            border-radius: 8px;
+            display: none;
+        }
+
+        .error-message.show {
+            display: block;
+        }
+
+        .section-divider {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 30px;
+            margin-top: 40px;
+        }
+
+        .info-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+
+        .info-card {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+        }
+
+        .info-card h3 {
+            color: #667eea;
+            margin-bottom: 20px;
+            font-size: 1.3em;
+        }
+
+        .keyword-group {
+            margin-bottom: 25px;
+        }
+
+        .keyword-group-title {
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 1em;
+        }
+
+        .keyword-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .keyword-item {
+            background: #f0f0f0;
+            padding: 6px 12px;
+            border-radius: 4px;
+            font-size: 0.9em;
+            color: #555;
+        }
+
+        .test-examples {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+        }
+
+        .test-examples h3 {
+            color: #667eea;
+            margin-bottom: 20px;
+            font-size: 1.3em;
+        }
+
+        .example-item {
+            padding: 15px;
+            background: #f9f9f9;
+            border-left: 4px solid #667eea;
+            margin-bottom: 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .example-item:hover {
+            background: #f0f0f0;
+            transform: translateX(5px);
+        }
+
+        .example-item.sync {
+            border-left-color: #ff6b6b;
+        }
+
+        .example-type {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 0.85em;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        .example-type.sync {
+            background: #ffe8e8;
+            color: #ff6b6b;
+        }
+
+        .example-type.async {
+            background: #e8eeff;
+            color: #667eea;
+        }
+
+        .example-text {
+            color: #555;
+            line-height: 1.5;
+        }
+
+        @media (max-width: 1000px) {
+            .content {
+                grid-template-columns: 1fr;
+            }
+
+            .info-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .scores {
+                grid-template-columns: 1fr;
+            }
+
+            header h1 {
+                font-size: 2em;
+            }
+        }
+
+        .how-it-works {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+            margin-bottom: 30px;
+        }
+
+        .how-it-works h3 {
+            color: #667eea;
+            margin-bottom: 20px;
+            font-size: 1.3em;
+        }
+
+        .process-steps {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+        }
+
+        .step {
+            background: #f9f9f9;
+            padding: 20px;
+            border-radius: 10px;
+            border-top: 3px solid #667eea;
+        }
+
+        .step-number {
+            display: inline-block;
+            background: #667eea;
+            color: white;
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            text-align: center;
+            line-height: 32px;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+
+        .step-title {
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 8px;
+        }
+
+        .step-description {
+            color: #666;
+            font-size: 0.95em;
+            line-height: 1.5;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>📚 Async vs Sync Activity Classifier</h1>
+            <p>Intelligent classification system for learning activities</p>
+        </header>
+
+        <div class="content">
+            <!-- Input Section -->
+            <div class="card">
+                <h2>Enter Activity Description</h2>
+                <textarea id="activityInput" placeholder="Describe a learning activity and I'll classify whether it's asynchronous or synchronous...
+
+Example: 'Students attend a live Zoom lecture every Monday at 10am and participate in real-time polls.'"></textarea>
+                <div class="error-message" id="errorMessage"></div>
+                <div class="button-group">
+                    <button class="btn-classify" onclick="classifyActivity()">Classify Activity</button>
+                    <button class="btn-clear" onclick="clearInput()">Clear</button>
+                </div>
+            </div>
+
+            <!-- Result Section -->
+            <div class="card">
+                <h2>Classification Result</h2>
+                <div id="resultContainer" class="result-container">
+                    <div id="verdictBox"></div>
+                    
+                    <div class="section">
+                        <div class="section-title">📊 Scores</div>
+                        <div class="scores" id="scoresContainer"></div>
+                    </div>
+
+                    <div class="section">
+                        <div class="section-title">🏷️ Matched Keywords</div>
+                        <div class="keywords-list" id="keywordsList"></div>
+                    </div>
+
+                    <div class="section">
+                        <div class="section-title">💭 Reasoning</div>
+                        <div class="reasoning" id="reasoningText"></div>
+                    </div>
+                </div>
+                <div style="text-align: center; color: #999; padding: 40px 0;" id="noResultMessage">
+                    Enter an activity description and click "Classify Activity" to see results
+                </div>
+            </div>
+        </div>
+
+        <!-- How It Works -->
+        <div class="how-it-works">
+            <h3>⚙️ How It Works</h3>
+            <div class="process-steps">
+                <div class="step">
+                    <div class="step-number">1</div>
+                    <div class="step-title">Keyword Matching</div>
+                    <div class="step-description">The system scans your activity description for specific keywords that indicate asynchronous or synchronous characteristics.</div>
+                </div>
+                <div class="step">
+                    <div class="step-number">2</div>
+                    <div class="step-title">Score Calculation</div>
+                    <div class="step-description">Keywords are weighted: Strong matches = 3 points, Medium matches = 1 point, Time references = 0.5 points.</div>
+                </div>
+                <div class="step">
+                    <div class="step-number">3</div>
+                    <div class="step-title">Classification</div>
+                    <div class="step-description">Scores are compared and a verdict is determined with a confidence percentage based on keyword matches.</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Keywords Reference -->
+        <div class="info-grid">
+            <div class="info-card">
+                <h3>🔵 Asynchronous Keywords</h3>
+                
+                <div class="keyword-group">
+                    <div class="keyword-group-title">Strong Signals (3 points)</div>
+                    <div class="keyword-list">
+                        <span class="keyword-item">asynchronous</span>
+                        <span class="keyword-item">async</span>
+                        <span class="keyword-item">self-paced</span>
+                        <span class="keyword-item">on-demand</span>
+                        <span class="keyword-item">recorded</span>
+                        <span class="keyword-item">pre-recorded</span>
+                        <span class="keyword-item">discussion board</span>
+                        <span class="keyword-item">forum post</span>
+                        <span class="keyword-item">wiki</span>
+                        <span class="keyword-item">email assignment</span>
+                        <span class="keyword-item">offline</span>
+                        <span class="keyword-item">anytime</span>
+                    </div>
+                </div>
+
+                <div class="keyword-group">
+                    <div class="keyword-group-title">Medium Signals (1 point)</div>
+                    <div class="keyword-list">
+                        <span class="keyword-item">reflection</span>
+                        <span class="keyword-item">feedback</span>
+                        <span class="keyword-item">submit</span>
+                        <span class="keyword-item">assignment</span>
+                        <span class="keyword-item">download</span>
+                        <span class="keyword-item">read</span>
+                        <span class="keyword-item">journal</span>
+                        <span class="keyword-item">blog</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="info-card">
+                <h3>🔴 Synchronous Keywords</h3>
+                
+                <div class="keyword-group">
+                    <div class="keyword-group-title">Strong Signals (3 points)</div>
+                    <div class="keyword-list">
+                        <span class="keyword-item">synchronous</span>
+                        <span class="keyword-item">live</span>
+                        <span class="keyword-item">real-time</span>
+                        <span class="keyword-item">in-person</span>
+                        <span class="keyword-item">face-to-face</span>
+                        <span class="keyword-item">classroom</span>
+                        <span class="keyword-item">lecture</span>
+                        <span class="keyword-item">webinar</span>
+                        <span class="keyword-item">zoom</span>
+                        <span class="keyword-item">teams meeting</span>
+                        <span class="keyword-item">google meet</span>
+                        <span class="keyword-item">office hours</span>
+                    </div>
+                </div>
+
+                <div class="keyword-group">
+                    <div class="keyword-group-title">Medium Signals (1 point)</div>
+                    <div class="keyword-list">
+                        <span class="keyword-item">time-bound</span>
+                        <span class="keyword-item">timed</span>
+                        <span class="keyword-item">breakout room</span>
+                        <span class="keyword-item">poll</span>
+                        <span class="keyword-item">collaborative</span>
+                        <span class="keyword-item">whiteboard</span>
+                        <span class="keyword-item">every monday</span>
+                        <span class="keyword-item">group discussion</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Test Examples -->
+        <div class="test-examples">
+            <h3>📋 Test Examples</h3>
+            <p style="color: #666; margin-bottom: 20px;">Click on any example to classify it:</p>
+            
+            <div>
+                <div style="font-weight: 600; color: #667eea; margin-bottom: 15px; font-size: 1.1em;">Synchronous Examples</div>
+                <div class="example-item sync" onclick="classifyExample(0)">
+                    <span class="example-type sync">SYNCHRONOUS</span>
+                    <div class="example-text">Students attend a live Zoom lecture every Monday at 10am and participate in real-time polls.</div>
+                </div>
+                <div class="example-item sync" onclick="classifyExample(1)">
+                    <span class="example-type sync">SYNCHRONOUS</span>
+                    <div class="example-text">A timed in-class quiz where students write answers on paper during the session.</div>
+                </div>
+                <div class="example-item sync" onclick="classifyExample(2)">
+                    <span class="example-type sync">SYNCHRONOUS</span>
+                    <div class="example-text">Real-time breakout room activity where pairs solve problems together during the webinar.</div>
+                </div>
+                <div class="example-item sync" onclick="classifyExample(3)">
+                    <span class="example-type sync">SYNCHRONOUS</span>
+                    <div class="example-text">Live whiteboard session where the instructor walks through examples while students follow along.</div>
+                </div>
+            </div>
+
+            <div style="margin-top: 25px;">
+                <div style="font-weight: 600; color: #667eea; margin-bottom: 15px; font-size: 1.1em;">Asynchronous Examples</div>
+                <div class="example-item async" onclick="classifyExample(4)">
+                    <span class="example-type async">ASYNCHRONOUS</span>
+                    <div class="example-text">Learners post a 3-minute video reflection on the discussion board within 72 hours.</div>
+                </div>
+                <div class="example-item async" onclick="classifyExample(5)">
+                    <span class="example-type async">ASYNCHRONOUS</span>
+                    <div class="example-text">Read the assigned chapter and submit your journal entry by Friday.</div>
+                </div>
+                <div class="example-item async" onclick="classifyExample(6)">
+                    <span class="example-type async">ASYNCHRONOUS</span>
+                    <div class="example-text">Watch the pre-recorded lecture at your own pace and post your thoughts to the forum.</div>
+                </div>
+                <div class="example-item async" onclick="classifyExample(7)">
+                    <span class="example-type async">ASYNCHRONOUS</span>
+                    <div class="example-text">Self-paced module with a deadline of Sunday midnight; upload your completed worksheet.</div>
+                </div>
+            </div>
+
+            <div style="margin-top: 25px;">
+                <div style="font-weight: 600; color: #667eea; margin-bottom: 15px; font-size: 1.1em;">Mixed/Edge Cases</div>
+                <div class="example-item async" onclick="classifyExample(8)">
+                    <span class="example-type async">MIXED</span>
+                    <div class="example-text">Students complete an online quiz by Thursday but can attempt it anytime before the deadline.</div>
+                </div>
+                <div class="example-item async" onclick="classifyExample(9)">
+                    <span class="example-type async">MIXED</span>
+                    <div class="example-text">A collaborative wiki page that the class edits asynchronously over two weeks.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const testExamples = [
+            "Students attend a live Zoom lecture every Monday at 10am and participate in real-time polls.",
+            "A timed in-class quiz where students write answers on paper during the session.",
+            "Real-time breakout room activity where pairs solve problems together during the webinar.",
+            "Live whiteboard session where the instructor walks through examples while students follow along.",
+            "Learners post a 3-minute video reflection on the discussion board within 72 hours.",
+            "Read the assigned chapter and submit your journal entry by Friday.",
+            "Watch the pre-recorded lecture at your own pace and post your thoughts to the forum.",
+            "Self-paced module with a deadline of Sunday midnight; upload your completed worksheet.",
+            "Students complete an online quiz by Thursday but can attempt it anytime before the deadline.",
+            "A collaborative wiki page that the class edits asynchronously over two weeks."
+        ];
+
+        const ASYNC_KEYWORDS_STRONG = [
+            "asynchronous", "async", "self-paced", "on-demand", "recorded",
+            "pre-recorded", "discussion board", "forum post", "wiki",
+            "email assignment", "at your own pace", "offline", "flexible schedule",
+            "anytime", "video response", "upload", "async discussion",
+            "submit later", "watch later"
+        ];
+
+        const ASYNC_KEYWORDS_MEDIUM = [
+            "reflection", "review within", "feedback within", "due date",
+            "deadline", "submit", "assignment", "posted", "download",
+            "read", "journal", "blog"
+        ];
+
+        const SYNC_KEYWORDS_STRONG = [
+            "synchronous", "sync", "live", "real-time", "real time",
+            "in-person", "face-to-face", "f2f", "classroom", "lecture",
+            "webinar", "zoom", "teams meeting", "google meet", "video call",
+            "scheduled session", "office hours", "attendance required",
+            "present", "simulcast", "right now", "happening now"
+        ];
+
+        const SYNC_KEYWORDS_MEDIUM = [
+            "time-bound", "timed", "breakout room", "poll", "quiz during",
+            "raise hand", "now", "today", "group discussion", "collaborative",
+            "whiteboard", "concurrent", "every monday", "every tuesday",
+            "every wednesday", "every thursday", "every friday"
+        ];
+
+        const TIME_KEYWORDS = [
+            "minutes", "hours", "daily", "weekly",
+            "monday", "tuesday", "wednesday", "thursday", "friday",
+            "morning", "afternoon", "evening", " pm", " am",
+            "schedule", "calendar"
+        ];
+
+        function preprocess(text) {
+            return text.toLowerCase().trim();
+        }
+
+        function findMatchedKeywords(text) {
+            const t = preprocess(text);
+            const matched = {
+                "async_strong": [],
+                "async_medium": [],
+                "sync_strong": [],
+                "sync_medium": [],
+                "time": []
+            };
+
+            ASYNC_KEYWORDS_STRONG.forEach(kw => {
+                if (t.includes(kw)) matched.async_strong.push(kw);
+            });
+
+            ASYNC_KEYWORDS_MEDIUM.forEach(kw => {
+                if (t.includes(kw)) matched.async_medium.push(kw);
+            });
+
+            SYNC_KEYWORDS_STRONG.forEach(kw => {
+                if (t.includes(kw)) matched.sync_strong.push(kw);
+            });
+
+            SYNC_KEYWORDS_MEDIUM.forEach(kw => {
+                if (t.includes(kw)) matched.sync_medium.push(kw);
+            });
+
+            TIME_KEYWORDS.forEach(kw => {
+                if (t.includes(kw)) matched.time.push(kw);
+            });
+
+            return matched;
+        }
+
+        function computeScores(matched) {
+            const asyncScore = (matched.async_strong.length * 3) + (matched.async_medium.length * 1);
+            const syncScore = (matched.sync_strong.length * 3) + (matched.sync_medium.length * 1) + (matched.time.length * 0.5);
+            return [asyncScore, syncScore];
+        }
+
+        function classify(description) {
+            if (!description.trim()) {
+                return { error: "Empty input. Please provide an activity description." };
+            }
+
+            const matched = findMatchedKeywords(description);
+            const [asyncScore, syncScore] = computeScores(matched);
+            const total = asyncScore + syncScore;
+
+            let verdict, confidence, reasoning;
+
+            if (total === 0) {
+                verdict = "asynchronous";
+                confidence = 50.0;
+                reasoning = "No keyword signals detected. Defaulting to asynchronous as it is the more common flexible format.";
+            } else if (asyncScore > syncScore) {
+                verdict = "asynchronous";
+                confidence = ((asyncScore / total) * 100).toFixed(1);
+                reasoning = `Found ${matched.async_strong.length} strong and ${matched.async_medium.length} medium async signal(s) vs ${matched.sync_strong.length + matched.sync_medium.length} sync signal(s).`;
+            } else {
+                verdict = "synchronous";
+                confidence = ((syncScore / total) * 100).toFixed(1);
+                reasoning = `Found ${matched.sync_strong.length} strong and ${matched.sync_medium.length} medium sync signal(s) vs ${matched.async_strong.length + matched.async_medium.length} async signal(s). ${matched.time.length} time-bound reference(s) reinforced this classification.`;
+            }
+
+            const allMatched = [
+                ...matched.async_strong.map(k => ({text: k, type: 'async-strong'})),
+                ...matched.async_medium.map(k => ({text: k, type: 'async-medium'})),
+                ...matched.sync_strong.map(k => ({text: k, type: 'sync-strong'})),
+                ...matched.sync_medium.map(k => ({text: k, type: 'sync-medium'})),
+                ...matched.time.map(k => ({text: k, type: 'time'}))
+            ];
+
+            return {
+                verdict: verdict,
+                confidence: confidence,
+                matched_keywords: allMatched,
+                async_score: asyncScore,
+                sync_score: syncScore,
+                reasoning: reasoning
+            };
+        }
+
+        function displayResult(description, result) {
+            const resultContainer = document.getElementById('resultContainer');
+            const noResultMessage = document.getElementById('noResultMessage');
+            const errorMessageEl = document.getElementById('errorMessage');
+
+            if (result.error) {
+                errorMessageEl.textContent = result.error;
+                errorMessageEl.classList.add('show');
+                resultContainer.classList.remove('show');
+                noResultMessage.style.display = 'block';
+                return;
+            }
+
+            errorMessageEl.classList.remove('show');
+            noResultMessage.style.display = 'none';
+
+            const verdictType = result.verdict === 'asynchronous' ? 'async' : 'sync';
+            const verdictEmoji = result.verdict === 'asynchronous' ? '🟢' : '🔴';
+
+            let verdictBox = `
+                <div class="verdict-box ${verdictType}">
+                    <div class="verdict-label">Classification</div>
+                    <div class="verdict-text">${verdictEmoji} ${result.verdict.toUpperCase()}</div>
+                    <div class="confidence">
+                        Confidence: ${result.confidence}
+                        <div class="confidence-bar">
+                            <div class="confidence-fill ${verdictType}" style="width: ${result.confidence}%"></div>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            document.getElementById('verdictBox').innerHTML = verdictBox;
+
+            let scoresHTML = `
+                <div class="score-card async">
+                    <div class="score-card-title">Async Score</div>
+                    <div class="score-value">${result.async_score.toFixed(1)}</div>
+                </div>
+                <div class="score-card sync">
+                    <div class="score-card-title">Sync Score</div>
+                    <div class="score-value">${result.sync_score.toFixed(1)}</div>
+                </div>
+            `;
+
+            document.getElementById('scoresContainer').innerHTML = scoresHTML;
+
+            let keywordsHTML = result.matched_keywords.length > 0
+                ? result.matched_keywords.map(kw => `<span class="keyword-tag ${kw.type}">${kw.text}</span>`).join('')
+                : '<span style="color: #999;">No keywords matched</span>';
+
+            document.getElementById('keywordsList').innerHTML = keywordsHTML;
+            document.getElementById('reasoningText').textContent = result.reasoning;
+
+            resultContainer.classList.add('show');
+        }
+
+        function classifyActivity() {
+            const input = document.getElementById('activityInput').value;
+            const result = classify(input);
+            displayResult(input, result);
+        }
+
+        function classifyExample(index) {
+            const example = testExamples[index];
+            document.getElementById('activityInput').value = example;
+            const result = classify(example);
+            displayResult(example, result);
+            document.querySelector('.card').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function clearInput() {
+            document.getElementById('activityInput').value = '';
+            document.getElementById('resultContainer').classList.remove('show');
+            document.getElementById('noResultMessage').style.display = 'block';
+            document.getElementById('errorMessage').classList.remove('show');
+        }
+
+        // Allow Enter key to submit
+        document.getElementById('activityInput').addEventListener('keydown', function(e) {
+            if (e.ctrlKey && e.key === 'Enter') {
+                classifyActivity();
+            }
+        });
+    </script>
+</body>
+</html>
